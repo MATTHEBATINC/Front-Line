@@ -1,0 +1,175 @@
+// Front Line Online client layer. Loaded after the game scripts by index.html.
+(()=>{'use strict';
+if(window.__MP)return;window.__MP=1;
+const g$=id=>document.getElementById(id),TRY=f=>{try{return f()}catch(e){console.warn('mp:',e)}};
+const ST={ws:null,on:0,dep:0,ph:'join',slot:-1,team:0,host:-1,roster:[],dev:0,mods:[],mod:0,sc:[0,0],ent:{},sk:[0,0],mv:[],dv:[],my:{m:-1,d:-1},
+  skipMe:0,left:60,n:0,tl0:600,t0:0,seed:1,wasDead:0,lastBy:-1,gh:[]};
+const send=o=>{if(ST.ws&&ST.ws.readyState===1)ST.ws.send(JSON.stringify(o))};
+const amHost=()=>ST.host===ST.slot,nm=i=>{const r=ST.roster.find(x=>x[0]===i);return r?r[1]:'?'};
+
+// ---------- UI ----------
+const css=document.createElement('style');
+css.textContent='#mpo{position:fixed;inset:0;z-index:50;background:#000d;display:flex;align-items:center;justify-content:center;color:#e9e6d8;font:600 15px "Trebuchet MS",system-ui,sans-serif;overflow:auto}#mpo.m{background:#0007;justify-content:flex-end;align-items:flex-start;padding:12px}.mpb{background:#1b1f16;border:2px solid #d8b04a;border-radius:10px;padding:14px;max-width:min(580px,94vw);text-align:center;touch-action:auto}.mpb h2{margin:0 0 6px;color:#d8b04a}.mpb h3{margin:10px 0 4px;font-size:12px;letter-spacing:.12em;opacity:.8}.mpb button,.mpb input,#mph button{font:inherit;margin:3px;padding:7px 11px;border-radius:7px;border:1px solid #d8b04a;background:#2a2f22;color:inherit;cursor:pointer;-webkit-user-select:text;user-select:text}.mpb button.on{background:#d8b04a;color:#12150f}.mpb input{cursor:text}#mph{position:fixed;left:12px;bottom:100px;z-index:60;display:none}#mph button{background:#000a;display:block}.mpr{display:flex;gap:12px;text-align:left;font-size:13px}.mpr>div{flex:1}';
+const box=document.createElement('div');box.id='mpo';
+box.innerHTML='<div class="mpb" id="mpj"><h2>Front Line Online</h2><div>Two teams of 10. Empty spots are filled by AI.</div><input id="mpn" maxlength="14" placeholder="Your name" autocomplete="off"><br><input id="mpc" maxlength="8" placeholder="Dev passcode" type="password" autocomplete="off" style="display:none"><br><button id="mpg">Join lobby</button><div id="mpe"></div></div><div class="mpb" id="mpl" style="display:none"><h2 id="mpt"></h2><div id="mps"></div><h3>VOTE MAP</h3><div id="mpm"></div><h3>VOTE MODIFIER</h3><div id="mpd"></div><h3>PLAYERS</h3><div class="mpr"><div id="mp1"></div><div id="mp2"></div></div><br><button id="mpy">Pick loadout</button><button id="mpz" style="display:none">Close</button></div>';
+const hud=document.createElement('div');hud.id='mph';
+hud.innerHTML='<button id="mpk">Skip time (0/0)</button><button id="mpv">Vote</button><button id="mpq" style="display:none">Dev: summon vehicle</button>';
+document.body.append(css,box,hud);
+[g$('mpn'),g$('mpc')].forEach(i=>['keydown','keyup','keypress'].forEach(k=>i.addEventListener(k,e=>e.stopPropagation())));
+function panel(mode){ // join | lobby | vote | off
+  box.style.display=mode==='off'?'none':'flex';box.className=mode==='vote'?'m':'';
+  g$('mpj').style.display=mode==='join'?'':'none';g$('mpl').style.display=mode==='lobby'||mode==='vote'?'':'none';
+  g$('mpz').style.display=mode==='vote'?'':'none';g$('mpy').style.display=mode==='lobby'?'':'none';
+  if(mode!=='off')draw()}
+function vb(id,list,counts,key,type){const d=g$(id);d.textContent='';
+  for(const[i,n]of list){const b=document.createElement('button');b.textContent=n+' ('+(counts[i]||0)+')';if(ST.my[key]===i)b.className='on';
+    b.onclick=()=>{ST.my[key]=i;send({t:type,i});draw()};d.appendChild(b)}}
+function col(id,t){const d=g$(id);d.textContent='';const h=document.createElement('b');h.textContent=t===ST.team?'Your team':'Enemy team';d.appendChild(h);
+  for(const[i,n,tm,hu]of ST.roster)if(tm===t){const p=document.createElement('div');p.textContent=n+(hu?'':' (AI)')+(i===ST.slot?' (you)':'');d.appendChild(p)}}
+function draw(){
+  if(box.style.display==='none'||g$('mpl').style.display==='none')return;
+  const lobby=ST.ph!=='match';
+  g$('mpt').textContent=lobby?(ST.ph==='over'?'Next lobby opening...':'Lobby: match starts in '+Math.ceil(ST.left)+'s'):'Vote for the next match';
+  g$('mps').textContent=ST.n+'/20 players here. AI fills empty spots and steps aside when players join.';
+  vb('mpm',MP.map((m,i)=>[i,m.n,m.br]).filter(x=>!x[2]),ST.mv,'m','vm');
+  vb('mpd',ST.mods.map((n,i)=>[i,n]),ST.dv,'d','vd');col('mp1',ST.team);col('mp2',1-ST.team)}
+g$('mpn').oninput=()=>{g$('mpc').style.display=g$('mpn').value.trim().toLowerCase()==='mathias'?'':'none'};
+g$('mpg').onclick=()=>{TRY(()=>au());g$('mpg').disabled=true;g$('mpe').textContent='Connecting...';connect(g$('mpn').value,g$('mpc').value)};
+g$('mpy').onclick=()=>{box.style.display='none';TRY(()=>menu('Loadout','Pick your weapons, then go back to the lobby.','Back to lobby',0,1))};
+g$('mpz').onclick=()=>panel('off');g$('mpv').onclick=()=>panel('vote');
+g$('mpk').onclick=()=>{ST.skipMe^=1;send({t:'skip'});skipBtn()};
+g$('mpq').onclick=()=>{if(ST.dev&&window.__FLpark)TRY(()=>window.__FLpark())};
+addEventListener('keydown',e=>{if(ST.on&&ST.dep&&e.code==='KeyK'&&!e.repeat&&!/INPUT/.test(document.activeElement.tagName))g$('mpk').click()});
+function skipBtn(){const b=g$('mpk');b.textContent='Skip time ('+ST.sk[0]+'/'+ST.sk[1]+')  K';b.style.background=ST.skipMe?'#d8b04a':'#000a';b.style.color=ST.skipMe?'#12150f':''}
+
+// ---------- dev gate (the server also enforces it) ----------
+const isDev=n=>/^Dev /.test(n||'');
+function hideDev(){document.querySelectorAll('#lo button').forEach(b=>{b.style.display=!ST.dev&&/(^|\s)Dev /.test(b.textContent)?'none':''})}
+TRY(()=>new MutationObserver(hideDev).observe(g$('lo'),{childList:true,subtree:true}));
+function devGuard(){if(ST.dev||!W[wi]||!isDev(W[wi].n))return;const j=W.findIndex(w=>!isDev(w.n));if(j>=0){W[wi].g.visible=false;wi=j;W[wi].g.visible=true}}
+
+// ---------- hooks into the game ----------
+const addAI0=addAI;addAI=function(tm){if(ST.on)return;return addAI0.apply(this,arguments)};          // the server decides who is AI
+const spt0=spt;spt=function(tm){return spt0.call(this,ST.on&&ST.team===1?tm^1:tm)};                    // team 2 spawns on the other side
+const build0=build;build=function(i){if(!ST.on)return build0.apply(this,arguments);                    // same map for everyone
+  const r0=Math.random;let s=ST.seed>>>0;Math.random=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};
+  try{return build0.apply(this,arguments)}finally{Math.random=r0}};
+function revive(e,x,z){e.dead=0;e.dr=0;e.kq=0;e.hp=e.mh||100;e.hpS=e.hp;e.lh=e.hp;e.frz=0;e.burn=0;
+  if(x!=null){e.x=x;e.z=z;e.tx=x;e.tz=z}
+  const g=e.g;g.rotation.set(0,e.yw||0,0);g.visible=true;S.add(g);g.position.set(e.x,hY(e.x,e.z),e.z);
+  for(const p of[e.a1,e.a2,e.l1,e.l2])if(p)p.rotation.set(0,0,0)}
+function near(v){let b=-1,bd=1e9;if(v.tm){b=ST.slot;bd=(P.x-v.x)**2+(P.z-v.z)**2}
+  for(const o of E)if(o.slot!=null&&o.tm!==v.tm&&!o.dead){const d=(o.x-v.x)**2+(o.z-v.z)**2;if(d<bd){bd=d;b=o.slot}}return b}
+const dmgOut=l=>send({t:'d',l,w:W[wi]?W[wi].n:''});
+const ai0=ai;ai=function(e,dt){
+  if(!ST.on||e.slot==null)return ai0.call(this,e,dt);
+  if(!e.hu&&amHost()){if(e.dead>3.5)revive(e,...spt(e.tm));else ai0.call(this,e,dt);return}           // the host simulates the AI
+  const g=e.g;if(e.dead){g.visible=false;if(e.vg){S.remove(e.vg);e.vg=null}return}                                                       // everyone else shows puppets
+  const k=Math.min(1,dt*12),dx=e.tx-e.x,dz=e.tz-e.z;
+  e.x+=dx*k;e.z+=dz*k;e.yw+=Math.atan2(Math.sin(e.tyw-e.yw),Math.cos(e.tyw-e.yw))*k;
+  g.position.set(e.x,hY(e.x,e.z),e.z);g.rotation.y=e.yw;
+  e.mvv=(e.mvv||0)+(Math.min(1,Math.hypot(dx,dz)*3)-(e.mvv||0))*k;e.wk+=dt*e.mvv*8;
+  const w=Math.sin(e.wk)*e.mvv;if(e.l1){e.l1.rotation.x=w*.9;e.l2.rotation.x=-w*.9}showVeh(e,k)};
+const kl0=kl;kl=function(e,pl,by){
+  if(!ST.on||e.slot==null)return kl0.apply(this,arguments);
+  if(e.dead)return;
+  if(!e.hu&&amHost()){kl0.apply(this,arguments);send({t:'ax',v:e.slot,by:pl?ST.slot:near(e)});return}   // host-owned bot died
+  const n=performance.now();if(e.kq&&n-e.kq<400)return;e.kq=n;                                          // someone else's player: server confirms the kill
+  e.hp=e.hpS;dmgOut([[e.slot,e.hpS+50,pl?ST.slot:near(e)]])};
+const go0=g$('go').onclick;
+g$('go').onclick=()=>{
+  if(!ST.on){panel('lobby');g$('menu').style.display='none';return}
+  if(!ST.dep){ST.dep=1;over=1;go0();begin()}else go0();
+  hud.style.display='block';skipBtn()};
+
+// parked vehicles near each base (same spots for everyone); only Mathias can summon more
+const HV=[];
+function homeInit(){HV.length=0;
+  const ks=['Jeep','Buggy','Tank'].filter(k=>window.FLV&&FLV.names.includes(k));
+  let s=(ST.seed^0x9e3779b9)>>>0;const rnd=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};
+  for(let t=0;t<2;t++)for(const k of ks){let x,z,n=0;
+    do{x=(rnd()-.5)*ZN*1.1;z=(t?-1:1)*(ZN-30+rnd()*8)}while(NG[Math.floor(z+ZN)*GN+Math.floor(x+ZN)]&&n++<60);
+    HV.push({k,x,z,hd:t?Math.PI:0,v:null,t:0})}
+  for(const h of HV)h.v=window.__FLpark(h.k,h.x,h.z,h.hd)}
+function homeTick(dt){for(const h of HV){const v=h.v;                                      // a wrecked vehicle comes back after 30 s
+  if(v&&(window.__FLVS.includes(v)||window.__FLVH===v)){h.t=0;continue}
+  if(h.t<=0)h.t=30;else if((h.t-=dt)<=0)h.v=window.__FLpark(h.k,h.x,h.z,h.hd)}}
+function showVeh(e,k){const g=e.g;                                                      // other players' vehicles
+  if(!e.vk){if(e.vg){S.remove(e.vg);e.vg=null}g.visible=true;return}
+  if(!e.vg||e.vgk!==e.vk){if(e.vg)S.remove(e.vg);const vg=new T.Group();TRY(()=>FLV.VD[FLV.names[e.vk-1]].build(vg));vg.rotation.order='YXZ';S.add(vg);ST.gh.push(vg);
+    Object.assign(e,{vg,vgk:e.vk,vy0:e.vy,vh0:e.vhd})}
+  e.vy0+=(e.vy-e.vy0)*k;e.vh0+=Math.atan2(Math.sin(e.vhd-e.vh0),Math.cos(e.vhd-e.vh0))*k;
+  e.vg.position.set(e.x,e.vy0,e.z);e.vg.rotation.y=e.vh0;g.visible=false}
+function begin(){
+  tl=Math.max(5,ST.tl0-(performance.now()-ST.t0)/1000);ST.ent={};for(const g of ST.gh)S.remove(g);ST.gh=[];
+  for(const[i,name,team,hu]of ST.roster){if(i===ST.slot)continue;
+    const tm=team===ST.team?0:1,[x,z]=spt(tm),e=mkE(x,z,0,tm);
+    Object.assign(e,{slot:i,nm:name,hu:hu?1:0,tx:x,tz:z,tyw:0,hpS:100,seen:0,age:1});
+    if(e.bs)e.g.scale.setScalar(e.bs);if(hu){e.dead=1;e.g.visible=false}                                // shown on its first update
+    E.push(e);ST.ent[i]=e}
+  homeInit();msg('Modifier: '+ST.mods[ST.mod]+'. Vehicles are parked near each base: walk up and press H to drive.',4)}
+function onStart(m){
+  Object.assign(ST,{ph:'match',on:1,dep:0,slot:m.slot,team:m.team,host:m.host,roster:m.roster,mod:m.mod,sc:m.sc,tl0:m.tl,t0:performance.now(),seed:m.seed,ent:{},wasDead:0,skipMe:0});
+  ST.my.m=ST.my.d=-1;mi=Math.min(m.map|0,MP.length-1);panel('off');hud.style.display='none';
+  TRY(()=>menu('Match ready','Map: '+MP[mi].n+'   Modifier: '+ST.mods[m.mod]+(m.tl<590?'   (already in progress)':''),'Deploy',0,1))}
+
+// ---------- network messages ----------
+function on(m){switch(m.t){
+  case 'w':Object.assign(ST,{slot:m.slot,team:m.team,host:m.host,mods:m.mods,dev:!!m.dev,ph:m.ph});window.__DEV=ST.dev;
+    g$('mpq').style.display=ST.dev?'':'none';hideDev();g$('mpe').textContent=m.note||'';panel(m.ph==='match'?'off':'lobby');break;
+  case 'L':Object.assign(ST,{ph:'lobby',left:m.left,n:m.n,mv:m.mv,dv:m.dv,roster:m.roster,host:m.host});draw();break;
+  case 'start':onStart(m);break;
+  case 'T':ST.sc=m.sc;ST.sk=m.sk;ST.mv=m.mv;ST.dv=m.dv;ST.n=m.sk[1];if(ST.dep)tl=m.tl;skipBtn();draw();break;
+  case 's':{const e=ST.ent[m.i];if(!e)break;const v=m.v;e.tx=v[0];e.tz=v[1];e.tyw=v[2];e.vk=v[6]|0;e.vhd=v[7]||0;e.vy=v[8]||0;
+    if(v[4]){if(!e.dead){e.dead=1;e.g.visible=false}}else if(e.dead)revive(e,v[0],v[1]);else if(!e.seen){e.x=v[0];e.z=v[1]}
+    e.seen=1;break}
+  case 'a':if(!amHost())for(const[i,x,z,yw,hp,dead]of m.v){const e=ST.ent[i];if(!e||e.hu)continue;
+    e.tx=x;e.tz=z;e.tyw=yw;if(dead){if(!e.dead){e.dead=1;e.g.visible=false}}else if(e.dead)revive(e,x,z);else if(!e.seen){e.x=x;e.z=z}e.seen=1}break;
+  case 'd':{ // damage sent to me, or to a bot that I host
+    if(m.to===ST.slot){if(ST.dep&&!pd){ST.lastBy=m.by;const a=ST.ent[m.by];if(a){HX=a.x;HZ=a.z}hurt(m.d)}}
+    else{const e=ST.ent[m.to];if(e&&!e.hu&&amHost()&&!e.dead){e.hp-=m.d;if(e.hp<=0){kl0(e,0,nm(m.by));send({t:'ax',v:e.slot,by:m.by})}}}break}
+  case 'k':{ST.sc=m.sc;const e=ST.ent[m.v];
+    if(e&&!e.dead){if(m.by===ST.slot)kl0(e,1,W[wi]?W[wi].n:'You');else feed(nm(m.by)+' > '+nm(m.v));
+      e.dead=e.dead||.001;if(e.hu||!amHost())e.g.visible=false}
+    else if(!e&&m.v===ST.slot&&m.by>=0)feed(nm(m.by)+' > You');break}
+  case 'r':{ST.host=m.host;ST.roster=m.roster;
+    if(ST.on&&ST.dep)for(const[i,name,team,hu]of m.roster){const e=ST.ent[i];if(!e)continue;e.nm=name;
+      if(hu&&!e.hu){e.hu=1;e.seen=0;e.dead=1;e.g.visible=false}            // a player took this AI spot
+      else if(!hu&&e.hu){e.hu=0;revive(e)}}                                  // a player left: AI takes the spot back
+    draw();break}
+  case 'over':{ST.on=0;ST.ph='over';ST.sc=m.sc;TS[0]=m.sc[ST.team];TS[1]=m.sc[1-ST.team];if(ST.dep&&tl>0)tl=.01;hud.style.display='none';break}
+  case 'lobbyreset':Object.assign(ST,{on:0,dep:0,ph:'lobby',roster:m.roster,host:m.host,skipMe:0});ST.my.m=ST.my.d=-1;g$('menu').style.display='none';panel('lobby');break}}
+function connect(name,code){
+  const ws=ST.ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);
+  ws.onopen=()=>send({t:'join',name,code,maps:MP.map(m=>({br:m.br?1:0}))});
+  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}TRY(()=>on(m))};
+  ws.onclose=()=>{ST.on=0;ST.dep=0;hud.style.display='none';g$('menu').style.display='none';panel('join');g$('mpg').disabled=false;g$('mpe').textContent='Disconnected. Press Join to reconnect.'};
+  ws.onerror=()=>{g$('mpe').textContent='Could not reach the server.'}}
+
+// ---------- per-frame work: sync, modifiers, lag governor ----------
+function sync(){
+  if(!ST.dep)return;
+  const dead=pd||P.hp<=0?1:0;
+  const vv=window.__FLVH;send({t:'s',v:[+P.x.toFixed(1),+P.z.toFixed(1),+yaw.toFixed(2),Math.max(0,P.hp|0),dead,wi,vv?FLV.names.indexOf(vv.k)+1:0,vv?+vv.hd.toFixed(2):0,vv?+vv.y.toFixed(1):0]});
+  if(dead&&!ST.wasDead)send({t:'x',by:ST.lastBy});ST.wasDead=dead;
+  const l=[];for(const e of E){if(e.slot==null||e.dead||(!e.hu&&amHost()))continue;             // damage I dealt to other people's players and bots
+    const d=e.hpS-e.hp;if(d>.5){l.push([e.slot,Math.round(d),amHost()?near(e):ST.slot]);e.hp=e.hpS}}
+  if(l.length)dmgOut(l);
+  if(amHost()){const a=[];for(const e of E)if(e.slot!=null&&!e.hu)a.push([e.slot,+e.x.toFixed(1),+e.z.toFixed(1),+e.yw.toFixed(2),Math.max(0,e.hp|0),e.dead?1:0]);send({t:'a',v:a})}}
+let fa=16,lv=0,gt=0,fr=0,base=null;
+function gov(dt){
+  fa+=(dt*1000-fa)*.05;if(base==null)base=QS;
+  if(lv>=2&&(fr=(fr+1)%4)===0)TRY(()=>{R.shadowMap.needsUpdate=true});
+  if((gt+=dt)<2)return;gt=0;
+  const up=fa>27&&lv<4,dn=fa<15&&lv>0;if(!up&&!dn)return;lv+=up?1:-1;
+  TRY(()=>{QS=Math.max(.5,base-.18*lv);R.setPixelRatio(QS);R.shadowMap.autoUpdate=lv<2;dispatchEvent(new Event('resize'))});
+  TRY(()=>{if(typeof cp!=='undefined')cp.passes.forEach(p=>{if(p.threshold!==undefined)p.enabled=lv<3})})}
+let last=performance.now(),acc=0;
+(function loop(){requestAnimationFrame(loop);const n=performance.now(),dt=Math.min(.1,(n-last)/1000);last=n;
+  TRY(()=>{gov(dt);devGuard();if(!ST.on)return;
+    TS[0]=ST.sc[ST.team];TS[1]=ST.sc[1-ST.team];
+    if(ST.dep){homeTick(dt);if(ST.mod===1)dd=Math.max(dd,3);else if(ST.mod===2)spd=Math.max(spd,3);else if(ST.mod===3)shd=Math.max(shd,3);
+      if(!run&&amHost())for(const e of E)if(e.slot!=null&&!e.hu)ai(e,dt)}                              // bots keep moving while the host has the menu open
+    if((acc+=dt)>=.1){acc=0;sync()}})})();
+panel('join');
+})();
