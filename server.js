@@ -47,7 +47,7 @@ function join(w,m){
   if(!r.maps.length&&Array.isArray(m.maps))r.maps=m.maps.slice(0,40).map(x=>({br:x&&x.br?1:0}));
   if(!hum(r).length&&r.ph==='lobby')r.t0=Date.now();
   s.ws=w;s.name=name;s.dev=dev;s.dead=0;w.room=r;w.slot=s.i;if(r.hs<0)r.hs=s.i;if(r.leader<0)r.leader=s.i;
-  send(w,{t:'w',slot:s.i,team:s.team,dev,note,mods:MODS,host:r.hs,ph:r.ph,size:r.size,priv:r.priv,code:r.code,leader:r.leader});
+  send(w,{t:'w',slot:s.i,team:s.team,dev,note,mods:MODS,host:r.hs,ph:r.ph,size:r.size,priv:r.priv,code:r.code,leader:r.leader,n:hum(r).length});
   if(r.ph==='match')send(w,startMsg(r,s)); // joining mid-match takes over an AI spot
   all(r,{t:'r',roster:roster(r),host:r.hs},w)}
 function leave(w){

@@ -59,13 +59,22 @@ function skipBtn(){const b=g$('mpk');b.textContent='Skip time ('+ST.sk[0]+'/'+ST
 const isDev=n=>/^Dev /.test(n||'');
 function hideDev(){document.querySelectorAll('#lo button').forEach(b=>{b.style.display=!ST.dev&&/(^|\s)Dev /.test(b.textContent)?'none':''})}
 TRY(()=>new MutationObserver(hideDev).observe(g$('lo'),{childList:true,subtree:true}));
+// Mathias (dev): every gun, melee weapon, grenade, camo and shop item, and every perk at max tier
+function devUnlock(){TRY(()=>{const s=window.__FLshop&&window.__FLshop();if(!s)return;
+  if(!window.__FLdevSV)window.__FLdevSV={o:Object.assign({},s.SV.o),u:s.SV.u.slice()};            // remember the real unlocks: only these get saved
+  s.items().forEach(x=>{s.SV.o[x.k]=1});s.CAMOS.forEach(c=>{s.SV.o['c:'+c[0]]=1});
+  for(let i=0;i<12;i++)PRU[i]=s.SV.u[i]=3;
+  s.save();s.refresh();s.badge();s.upd()})}
 function devGuard(){if(ST.dev||!W[wi]||!isDev(W[wi].n))return;const j=W.findIndex(w=>!isDev(w.n));if(j>=0){W[wi].g.visible=false;wi=j;W[wi].g.visible=true}}
 
 // ---------- hooks into the game ----------
 const addAI0=addAI;addAI=function(tm){if(ST.on)return;return addAI0.apply(this,arguments)};          // the server decides who is AI
 const spt0=spt;spt=function(tm){const t=ST.on&&ST.team===1?tm^1:tm;
   if(!ST.on||ST.H>=ZN||BRM)return spt0.call(this,t);
-  let x,z,k=0;do{x=(Math.random()-.5)*ST.H*1.2;z=(t?-1:1)*(ST.H-9+Math.random()*6)}while(NG[Math.floor(z+ZN)*GN+Math.floor(x+ZN)]&&k++<60);return[x,z]};   // 2v2 / 5v5: spawn inside the smaller arena
+  const H=ST.H,s=t?-1:1,ok=(x,z)=>Math.abs(x)<H-2&&Math.abs(z)<H-2&&!NG[Math.floor(z+ZN)*GN+Math.floor(x+ZN)]&&!BX.some(b=>Math.abs(x-b.x)<b.w+1.5&&Math.abs(z-b.z)<b.d+1.5);   // never inside or touching a wall or building
+  for(let k=0;k<300;k++){const x=(Math.random()-.5)*H*1.4,z=s*(H-10+Math.random()*7);if(ok(x,z))return[x,z]}                     // the team's end of the arena
+  for(let zz=H-4;zz>-H+4;zz-=2)for(let xx=-H+4;xx<H-3;xx+=2)if(ok(xx,s*zz))return[xx,s*zz];                                       // else the nearest open spot to that end
+  return[0,s*(H-6)]};   // 2v2 / 5v5: spawn inside the smaller arena
 function arena(i){if(ST.H>=ZN)return;                                                  // same map, outer part walled off
   const c=MP[i].w,H=ST.H,X=ZN+4,w=(H+X)/2;
   mk(0,w,X*2,14,X-H,c);mk(0,-w,X*2,14,X-H,c);mk(w,0,X-H,14,H*2,c);mk(-w,0,X-H,14,H*2,c);nav()}                    // team 2 spawns on the other side
@@ -102,13 +111,7 @@ g$('go').onclick=()=>{
 
 // shared parked vehicles: same spots for everyone, one driver at a time (the server decides), only Mathias can summon extra ones
 const HV=[];
-function homeInit(){HV.length=0;
-  const nms=window.FLV?FLV.names:[],ks=({2:['Jeep'],5:['Jeep','Tank']}[ST.size]||['Jeep','Buggy','Tank']).filter(k=>nms.includes(k)),H=ST.H||ZN;
-  let s=(ST.seed^0x9e3779b9)>>>0;const rnd=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};
-  for(let t=0;t<2;t++)for(const k of ks){let x,z,n=0;
-    do{x=(rnd()-.5)*H*1.1;z=(t?-1:1)*(H*.52+rnd()*8*H/ZN)}while(NG[Math.floor(z+ZN)*GN+Math.floor(x+ZN)]&&n++<60);
-    HV.push({k,x,z,hd:t?Math.PI:0,v:null})}
-  HV.forEach((h,i)=>{const q=ST.veh[i]||['h'];if(q[0]==='h')spawnV(i,h.x,h.z,h.hd);else if(q[0]==='p')spawnV(i,q[1],q[2],q[3],q[4])});
+function homeInit(){HV.length=0;                                                     // no vehicles at the start of any match: only dev-summoned ones (late joiners get those from the server)
   ST.veh.forEach((q,i)=>{if(i<6||!q[5]||!FLV.VD[q[5]])return;HV[i]={k:q[5],x:q[1],z:q[2],hd:q[3],v:null,team:q[6]>=0?q[6]:undefined};if(q[0]==='p')spawnV(i,q[1],q[2],q[3],q[4])})}
 function spawnV(i,x,z,hd,hp){const h=HV[i];if(!h)return;dropV(i);const v=window.__FLpark(h.k,x,z,hd);v.mid=i;v.team=h.team;if(hp>0)v.hp=hp;h.v=v}
 function dropV(i){const h=HV[i],v=h&&h.v;if(!v||window.__FLVH===v)return;h.v=null;const q=window.__FLVS.indexOf(v);if(q>=0)window.__FLVS.splice(q,1);S.remove(v.g)}
@@ -138,7 +141,7 @@ function begin(){
     Object.assign(e,{slot:i,nm:name,hu:hu?1:0,tx:x,tz:z,tyw:0,hpS:100,seen:0,age:1});
     if(e.bs)e.g.scale.setScalar(e.bs);if(hu){e.dead=1;e.g.visible=false}                                // shown on its first update
     E.push(e);ST.ent[i]=e}
-  homeInit();msg((ST.size<10?ST.size+'v'+ST.size+' arena. ':'')+'Modifier: '+ST.mods[ST.mod]+'. Vehicles are parked near each base: walk up and press H to drive.',4)}
+  homeInit();msg((ST.size<10?ST.size+'v'+ST.size+' arena. ':'')+'Modifier: '+ST.mods[ST.mod],4)}
 function onStart(m){
   Object.assign(ST,{ph:'match',on:1,dep:0,slot:m.slot,team:m.team,host:m.host,roster:m.roster,mod:m.mod,sc:m.sc,tl0:m.tl,t0:performance.now(),seed:m.seed,veh:m.veh||[],size:m.size||10,H:ZN*({2:.5,5:.72}[m.size]||1),ent:{},wasDead:0,skipMe:0});
   ST.my.m=ST.my.d=-1;mi=Math.min(m.map|0,MP.length-1);panel('off');hud.style.display='none';
@@ -146,7 +149,7 @@ function onStart(m){
 
 // ---------- network messages ----------
 function on(m){switch(m.t){
-  case 'w':Object.assign(ST,{slot:m.slot,team:m.team,host:m.host,mods:m.mods,dev:!!m.dev,ph:m.ph,size:m.size||10,priv:m.priv?1:0,code:m.code||'',leader:m.leader});window.__DEV=ST.dev;
+  case 'w':Object.assign(ST,{slot:m.slot,team:m.team,host:m.host,mods:m.mods,dev:!!m.dev,ph:m.ph,size:m.size||10,priv:m.priv?1:0,code:m.code||'',leader:m.leader,n:m.n||ST.n||1});window.__DEV=ST.dev;if(ST.dev)devUnlock();
     g$('mpq').style.display=ST.dev?'':'none';hideDev();g$('mpe').textContent=m.note||'';panel(m.ph==='match'?'off':'lobby');break;
   case 'L':Object.assign(ST,{ph:'lobby',left:m.left,n:m.n,mv:m.mv,dv:m.dv,roster:m.roster,host:m.host,size:m.size||10,priv:m.priv?1:0,code:m.code||'',leader:m.leader});draw();break;
   case 'start':onStart(m);break;
