@@ -3929,8 +3929,8 @@ function leave(){
   ghost(v.g,false);v.gl=false;v.g.visible=true;v.tur&&(v.tur.visible=true);v.g.position.set(v.x,v.y,v.z);v.g.rotation.set(v.rx,v.hd,v.rz);window.__FLleave&&window.__FLleave(v,0)}
 function toggle(){
   if(!run||pd)return;if(VH){leave();return}
-  let b=null,bd=12;for(const v of VS){const d=hyp(v.x-P.x,v.z-P.z);if(d<bd){bd=d;b=v}}
-  b?(window.__FLenter?window.__FLenter(b,enter):enter(b)):msg('No vehicle nearby. Walk up to one and press H to drive it',2.5)}window.__FLpark=park;window.__FLVS=VS;Object.defineProperty(window,'__FLVH',{get:()=>VH,configurable:true});
+  let b=null,bd=12;for(const v of VS){const d=hyp(v.x-P.x,v.z-P.z);if(d<bd&&(!window.__FLcan||window.__FLcan(v))){bd=d;b=v}}
+  b?(window.__FLenter?window.__FLenter(b,enter):enter(b)):msg('No vehicle your team can drive is nearby. Walk up to one and press H',2.5)}window.__FLpark=park;window.__FLVS=VS;Object.defineProperty(window,'__FLVH',{get:()=>VH,configurable:true});
 function wreck(v){window.__FLwreck&&window.__FLwreck(v);
   boomFx(V(v.x,v.y+1,v.z),9);sh(1,300);shk=Math.max(shk,1.2);const i=VS.indexOf(v);if(i>=0)VS.splice(i,1);S.remove(v.g);
   if(VH===v){VH=null;vh.style.display='none';const g=gnO();if(g)g.visible=true;fov(75);P.x=v.x+4;P.z=v.z;P.y=hY(P.x,P.z);P.vy=0;msg('Vehicle destroyed',2.5)}}
@@ -4015,7 +4015,7 @@ TRY(()=>{const f=toss;toss=function(){if(VH)return;return f.apply(this,arguments
 TRY(()=>{if(typeof stab==='function'){const f=stab;stab=function(){if(VH)return;return f.apply(this,arguments)}}});
 const dP=die;die=function(){if(VH)leave();return dP.apply(this,arguments)};
 const rsP=reset;reset=function(){const r=rsP.apply(this,arguments);TRY(()=>{VH=null;vh.style.display='none';const g=gnO();if(g)g.visible=true;VS.forEach(v=>S.remove(v.g));VS.length=0;BO.forEach(b=>S.remove(b.m));BO.length=0});return r};
-addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='KeyH')TRY(toggle);if(e.code==='KeyV'&&VH){view=(view+1)%3;msg('View: '+VN[view],1.5)}if(e.code==='KeyJ'&&run&&!pd&&!VH&&window.__DEV)TRY(park)});addEventListener('keydown',e=>{if(VH&&/^Arrow/.test(e.code))e.preventDefault()});
+addEventListener('keydown',e=>{if(e.repeat)return;if(e.code==='KeyH')TRY(toggle);if(e.code==='KeyV'&&VH){view=(view+1)%3;msg('View: '+VN[view],1.5)}if(e.code==='KeyJ'&&run&&!pd&&!VH&&window.__DEV)TRY(()=>{const v=park();window.__FLdev&&window.__FLdev(v)})});addEventListener('keydown',e=>{if(VH&&/^Arrow/.test(e.code))e.preventDefault()});
 TRY(()=>{if(M){const b=document.createElement('div');b.textContent='Veh';b.style.cssText='position:fixed;right:14px;top:34%;width:56px;height:56px;border-radius:50%;background:#0008;border:2px solid #fff6;color:#fff;font:700 13px system-ui;display:flex;align-items:center;justify-content:center;z-index:9';b.addEventListener('touchstart',e=>{e.preventDefault();TRY(toggle)},{passive:false});document.body.appendChild(b)}});
 TRY(()=>{const s=$('ctl');if(s)s.textContent+=' H: enter or leave a nearby vehicle. J (dev only): call the next vehicle type (Tank, Jeep, Attack Heli, Fighter Jet, Bomber, APC, Buggy, Gunship, Technical, Rocket Truck, Hoverbike, Stealth Jet, Mech, Quad, Artillery, Flak Truck, Scout Drone, Hover Tank, Jetpack, Dropship, Night Hawk). V: change camera view (cockpit, chase, high). In a vehicle: WASD drive, mouse or arrow keys aim, LMB/F fire, RMB/G alt fire, Space brake or climb, Shift nitro or descend. Driving over enemies runs them down. Dev weapons are under Special weapons.'});
 // ---------- streak vehicles (time + kill limits), more killstreaks ----------
