@@ -1,6 +1,7 @@
 // Front Line Online server. Flat repo: index.html, mp.js, server.js, package.json (no folders).
 const http=require('http'),fs=require('fs'),zlib=require('zlib'),path=require('path'),{WebSocketServer}=require('ws');
 const PORT=process.env.PORT||3000,CODE=String(process.env.DEV_CODE||'0128'),LOBBY=+process.env.LOBBY_SECS||60,OVER=12,SIZE=10,N=SIZE*2,NV=6,NMUT=6;
+const VER=2;   // protocol version the client checks: 2 = 12-value state packets (height, crouch, look angle) plus knife/fire events
 const MODS=['Standard','Double Damage','Speed Rush','Shielded','Short Match (5 min)'];
 const AIN='Ash Bear Colt Dune Echo Fox Gale Hawk Iron Jett Kite Lynx Moth Nash Onyx Pike Quill Rook Sage Tusk'.split(' ');
 // Only these two files are ever served, so server.js and package.json are never exposed.
@@ -51,7 +52,7 @@ function join(w,m){
   if(!r.modes.length&&Array.isArray(m.modes))r.modes=m.modes.slice(0,64).map(x=>[Math.max(0,Math.min(3600,(x&&+x[0])|0)),Math.max(0,Math.min(1000,(x&&+x[1])|0))]);
   if(!hum(r).length&&r.ph==='lobby')r.t0=Date.now();
   s.ws=w;s.name=name;s.dev=dev;s.dead=0;w.room=r;w.slot=s.i;if(r.hs<0)r.hs=s.i;if(r.leader<0)r.leader=s.i;
-  send(w,{t:'w',slot:s.i,team:s.team,dev,note,mods:MODS,host:r.hs,ph:r.ph,size:r.size,priv:r.priv,code:r.code,leader:r.leader,n:hum(r).length});
+  send(w,{t:'w',slot:s.i,team:s.team,dev,note,mods:MODS,host:r.hs,ph:r.ph,size:r.size,priv:r.priv,code:r.code,leader:r.leader,n:hum(r).length,ver:VER});
   if(r.ph==='match')send(w,startMsg(r,s)); // joining mid-match takes over an AI spot
   all(r,{t:'r',roster:roster(r),host:r.hs},w)}
 function leave(w){
@@ -78,7 +79,7 @@ function moveTeam(r,s,w){                                                       
   Object.assign(f,{ws:s.ws,name:s.name,dev:s.dev,dead:0});s.ws=null;s.name=AIN[s.i%AIN.length];s.dev=0;s.dead=0;
   for(const o of[r.mv,r.dv,r.md,r.uv])if(s.i in o){o[f.i]=o[s.i];delete o[s.i]}
   if(r.hs===s.i)r.hs=f.i;if(r.leader===s.i)r.leader=f.i;w.slot=f.i;
-  send(w,{t:'w',slot:f.i,team:f.team,dev:f.dev,note:'',mods:MODS,host:r.hs,ph:r.ph,size:r.size,priv:r.priv,code:r.code,leader:r.leader});
+  send(w,{t:'w',slot:f.i,team:f.team,dev:f.dev,note:'',mods:MODS,host:r.hs,ph:r.ph,size:r.size,priv:r.priv,code:r.code,leader:r.leader,ver:VER});
   all(r,{t:'r',roster:roster(r),host:r.hs},w)}
 wss.on('connection',(w,q)=>{
   w.ip=String(q.headers['x-forwarded-for']||q.socket.remoteAddress||'').split(',')[0].trim();w.ts=[];w.alive=true;
@@ -95,7 +96,7 @@ wss.on('connection',(w,q)=>{
       case 'vg':if(Number.isInteger(m.i)&&m.i>=0&&m.i<nModes(r))r.md[s.i]=m.i;break;
       case 'vu':if(Number.isInteger(m.i)&&m.i>=0&&m.i<NMUT)r.uv[s.i]=(r.uv[s.i]|0)^(1<<m.i);break;
       case 'skip':if(r.ph==='match'){r.skip.has(s.i)?r.skip.delete(s.i):r.skip.add(s.i)}break;
-      case 's':if(Array.isArray(m.v)){if(!m.v[4])s.dead=0;all(r,{t:'s',i:s.i,v:m.v.slice(0,9).map(Number)},w)}break;
+      case 's':if(Array.isArray(m.v)){if(!m.v[4])s.dead=0;all(r,{t:'s',i:s.i,v:m.v.slice(0,12).map(Number)},w)}break;
       case 'a':if(s.i===r.hs&&Array.isArray(m.v)){for(const a of m.v)if(a&&!a[5]&&r.slots[a[0]])r.slots[a[0]].dead=0;all(r,{t:'a',v:m.v.slice(0,r.n)},w)}break;
       case 'd':dmg(r,s,m);break;
       case 'vc':{const v=Number.isInteger(m.i)&&r.veh[m.i];                        // claim a map vehicle: first come, first served
@@ -114,6 +115,7 @@ wss.on('connection',(w,q)=>{
         all(r,{t:'vn',i:r.veh.length-1,k,x:v.x,z:v.z,hd:v.hd,team:v.team});break}
       case 'go':if(r.priv&&s.i===r.leader&&r.ph==='lobby')r.t0=0;break;                // the room leader starts the match now
       case 'team':if(r.priv&&r.ph==='lobby')moveTeam(r,s,w);break;
+      case 'at':if(m.k===0||m.k===1)all(r,{t:'at',i:s.i,k:m.k},w);break;                    // fired a gun / swung a knife
       case 'ax':if(s.i===r.hs&&Number.isInteger(m.v)&&r.slots[m.v]&&!r.slots[m.v].ws)died(r,m.v,m.by);break}});
   w.on('close',()=>leave(w));w.on('error',()=>{})});
 setInterval(()=>{
@@ -136,4 +138,4 @@ setInterval(()=>{
   for(let i=rooms.length-1;i>=0;i--)if(!hum(rooms[i]).length)rooms.splice(i,1)},1000);
 setInterval(()=>{for(const w of wss.clients){if(!w.alive){w.terminate();continue}w.alive=false;try{w.ping()}catch(e){}}},25000);
 process.on('uncaughtException',e=>console.error('error',e));
-srv.listen(PORT,()=>console.log('Front Line Online on port '+PORT));
+srv.listen(PORT,()=>console.log('Front Line Online on port '+PORT+' (protocol v'+VER+')'));

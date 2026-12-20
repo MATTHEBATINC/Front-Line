@@ -11,6 +11,12 @@ TRY(()=>{MODES.push({n:'Team Deathmatch',d:'Standard 10 minute match',t:0,ft:0},
   for(const q of window.__FLXMS||[])if(!q.hill&&q.n!=='Dev Arena')MODES.push({n:q.n,d:q.d,t:q.t||0,ft:q.ft||0});      // Hardpoint (zone scoring) and Dev Arena (dev guns) don't fit online
   document.querySelectorAll('#mu button').forEach(b=>MUTS.push({n:b.textContent,d:b.title||''}))});
 const modeName=i=>(MODES[i]||MODES[0]||{n:'Team Deathmatch'}).n,mutText=b=>{const a=MUTS.filter((q,i)=>(b>>i)&1).map(q=>q.n);return a.length?'  ['+a.join(', ')+']':''};
+const SLEEVE_BLUE=0x3d5a80,SLEEVE_RED=0x8a3b32;
+function teamLook(on){window.__FLswap=!!on;const to=on?SLEEVE_RED:SLEEVE_BLUE;                  // team 2 wears red and sees red sleeves, team 1 blue, for everyone
+  TRY(()=>SL.color.setHex(to));
+  TRY(()=>{const seen=new Set(),roots=[C];if(typeof W!=='undefined')W.forEach(w=>w&&w.g&&roots.push(w.g));if(typeof MEL!=='undefined')MEL.forEach(w=>w&&w.g&&roots.push(w.g));
+    for(const r of roots)r.traverse(o=>{if(!o.isMesh)return;for(const q of Array.isArray(o.material)?o.material:[o.material]){     // in high quality the game gives every gun private copies of its materials, so SL alone never reaches those sleeves: recolor the copies too
+      if(!q||!q.color||seen.has(q))continue;seen.add(q);const h=q.color.getHex();if(h===SLEEVE_BLUE||h===SLEEVE_RED)q.color.setHex(to)}})})}
 const clickBtn=(sel,txt)=>{const b=[...document.querySelectorAll(sel)].find(x=>x.textContent===txt);if(b)b.click();return b};
 function applyRules(){TRY(()=>{                                                              // press the game's own mode and mutator buttons so every rule is set the way the game expects
   if(!ST.prev)ST.prev={mode:(document.querySelector('#md button.on')||{}).textContent||'Team Deathmatch',mut:[...document.querySelectorAll('#mu button')].map(b=>b.className==='on'?1:0)};
@@ -45,7 +51,7 @@ function draw(){
   if(box.style.display==='none'||g$('mpl').style.display==='none')return;
   const lobby=ST.ph!=='match';
   g$('mpt').textContent=ST.priv&&lobby&&ST.ph!=='over'?'Friends room '+ST.code+'  ('+ST.size+'v'+ST.size+')':lobby?(ST.ph==='over'?'Next lobby opening...':'Lobby: match starts in '+Math.ceil(ST.left)+'s'):'Vote for the next match';
-  g$('mps').textContent=ST.n+'/'+ST.size*2+' players here. '+(ST.priv?'The room leader starts the match; AI fills empty spots.':'AI fills empty spots and steps aside when players join.');
+  g$('mps').textContent=ST.n+'/'+ST.size*2+' players here. '+(ST.priv?'The room leader starts the match; AI fills empty spots.':'AI fills empty spots and steps aside when players join.')+'  [client build '+BUILD+', server '+(ST.sv?'v'+ST.sv:'version not detected')+']'+(ST.sv<SRV_MIN?'  If other players do not see your crouch, height or knife swings, upload the newest server.js and redeploy.':'');
   const pl=ST.priv&&lobby&&ST.ph!=='over';g$('mpinv').style.display=ST.priv&&lobby?'':'none';g$('mpsw').style.display=pl?'':'none';g$('mpgo').style.display=pl&&ST.leader===ST.slot?'':'none';
   vb('mpgm',MODES.map((q,i)=>[i,q.n,0,q.d]),ST.gv,'g','vg');vbu();
   vb('mpm',MP.map((m,i)=>[i,m.n,m.br]).filter(x=>!x[2]),ST.mv,'m','vm');
@@ -72,6 +78,7 @@ addEventListener('keydown',e=>{if(ST.on&&ST.dep&&e.code==='KeyK'&&!e.repeat&&!/I
 function skipBtn(){const b=g$('mpk');b.textContent='Skip time ('+ST.sk[0]+'/'+ST.sk[1]+')  K';b.style.background=ST.skipMe?'#d8b04a':'#000a';b.style.color=ST.skipMe?'#12150f':''}
 
 // ---------- dev gate (the server also enforces it) ----------
+const BUILD='1220a',SRV_MIN=2,STALE='This server looks out of date: other players will not see your crouch, height or knife swings. Upload the newest server.js to GitHub and redeploy on Render.';
 const isDev=n=>/^Dev /.test(n||'');
 function hideDev(){document.querySelectorAll('#lo button').forEach(b=>{b.style.display=!ST.dev&&/(^|\s)Dev /.test(b.textContent)?'none':''})}
 TRY(()=>new MutationObserver(hideDev).observe(g$('lo'),{childList:true,subtree:true}));
@@ -128,7 +135,7 @@ const build0=build;build=function(i){
   const r0=Math.random;let s=ST.seed>>>0;Math.random=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};   // same map for everyone
   window.__FLsqErr='';REG=null;const before=new Set(S.children);
   try{const r=build0.apply(this,arguments);if(ST.f<1)TRY(()=>squash(ST.f,before));return r}finally{Math.random=r0}};   // ... and squashed afterwards for the small formats
-function revive(e,x,z){e.dead=0;e.rt=0;e.tg=null;e.lt=0;e.kd=0;e.dr=0;e.kq=0;e.hp=e.mh||100;e.hpS=e.hp;e.lh=e.hp;e.frz=0;e.burn=0;
+function revive(e,x,z){e.dead=0;e.rt=0;e.pyc=null;e.tg=null;e.lt=0;e.kd=0;e.dr=0;e.kq=0;e.hp=e.mh||100;e.hpS=e.hp;e.lh=e.hp;e.frz=0;e.burn=0;
   if(x!=null){e.x=x;e.z=z;e.tx=x;e.tz=z}
   const g=e.g;g.rotation.set(0,e.yw||0,0);g.visible=true;S.add(g);g.position.set(e.x,hY(e.x,e.z),e.z);
   for(const p of[e.a1,e.a2,e.l1,e.l2])if(p)p.rotation.set(0,0,0)}
@@ -147,15 +154,18 @@ const ai0=ai;ai=function(e,dt){
   const g=e.g;if(e.dead){g.visible=false;dropGhost(e);return}                                                       // everyone else shows puppets
   const k=Math.min(1,dt*12),dx=e.tx-e.x,dz=e.tz-e.z;
   e.x+=dx*k;e.z+=dz*k;e.yw+=Math.atan2(Math.sin(e.tyw-e.yw),Math.cos(e.tyw-e.yw))*k;
-  g.position.set(e.x,hY(e.x,e.z),e.z);g.rotation.y=e.yw;
+  const gy=e.hu&&e.py!=null?(e.pyc=e.pyc==null?e.py:e.pyc+(e.py-e.pyc)*Math.min(1,dt*14)):hY(e.x,e.z);          // real players stand on whatever they are standing on
+  g.position.set(e.x,gy,e.z);g.rotation.y=e.yw;
   e.mvv=(e.mvv||0)+(Math.min(1,Math.hypot(dx,dz)*3)-(e.mvv||0))*k;e.wk+=dt*e.mvv*8;
-  const w=Math.sin(e.wk)*e.mvv;if(e.l1){e.l1.rotation.x=w*.9;e.l2.rotation.x=-w*.9}showVeh(e,k)};
+  const w=Math.sin(e.wk)*e.mvv;if(e.l1){if(e.hu)pose(e,dt,w);else{e.l1.rotation.x=w*.9;e.l2.rotation.x=-w*.9}}showVeh(e,k)};
 const kl0=kl;kl=function(e,pl,by){
   if(!ST.on||e.slot==null)return kl0.apply(this,arguments);
   if(e.dead)return;
   if(!e.hu&&amHost()){kl0.apply(this,arguments);e.kd=1;send({t:'ax',v:e.slot,by:pl?ST.slot:near(e)});return}   // host-owned bot died
   const n=performance.now();if(e.kq&&n-e.kq<400)return;e.kq=n;                                          // someone else's player: server confirms the kill
   const dd=e.vk?Math.max(1,e.hpS-e.hp):e.hpS+50;e.hp=e.hpS;dmgOut([[e.slot,dd,pl?ST.slot:near(e)]])};
+let pkT=0;   // knife swings are announced from the frame loop below, which sees every swing however it was started (V key, melee click, touch button) ...
+let lastAt=0;const shoot0=shoot;shoot=function(){const c0=P.cd,r=shoot0.apply(this,arguments);if(ST.on&&ST.dep&&P.cd>c0){const n=performance.now();if(n-lastAt>60){lastAt=n;send({t:'at',k:0})}}return r};   // ... or fire
 const go0=g$('go').onclick;
 g$('go').onclick=()=>{
   if(!ST.on){panel('lobby');g$('menu').style.display='none';return}
@@ -177,6 +187,18 @@ window.__FLcan=v=>!ST.on||v.team==null||v.team===ST.team;                       
 window.__FLdev=v=>{if(!ST.on||!ST.dev||!v)return;                                           // Mathias in a match: the server shares it with everyone
   const q=window.__FLVS.indexOf(v);if(q>=0)window.__FLVS.splice(q,1);S.remove(v.g);
   send({t:'vn',k:v.k,x:+v.x.toFixed(1),z:+v.z.toFixed(1),hd:+v.hd.toFixed(2)})};
+function pose(e,dt,w){                                                                  // how another real player looks: crouch, aim, recoil, knife swing, looking up and down
+  const c=e.crc=(e.crc||0)+((e.cr||0)-(e.crc||0))*Math.min(1,dt*12),mv=e.mvv||0;
+  e.mt=Math.max(0,(e.mt||0)-dt);e.rc=Math.max(0,(e.rc||0)-dt*6);e.kn=Math.max(0,(e.kn||0)-dt);e.aimT=Math.max(.35,(e.aimT||.35)-dt*.7);
+  const sw=e.kn>0?Math.sin((1-e.kn/.45)*Math.PI):0,B=e.aimT,pt=Math.max(-1,Math.min(1,e.pt||0));
+  e.hip.position.y=.95-.42*c+Math.abs(Math.cos(e.wk))*.04*mv*(1-c);
+  e.l1.rotation.x=w*.9*(1-c)+c*1.05;e.l2.rotation.x=-w*.9*(1-c)+c*1.05;e.k1.rotation.x=-c*1.9;e.k2.rotation.x=-c*1.9;
+  e.tr.rotation.x=-.1*mv+c*.3+pt*.35-e.rc*.4;e.tr.rotation.y=-.15*B+Math.sin(e.wk)*.1*mv-sw*.6;e.hd.rotation.x=-.05+pt*.45-c*.25;
+  e.a1.rotation.x=.8+.55*B-w*.15-sw*2.2;e.a1.rotation.z=.5*B;e.e1.rotation.x=.9-.5*B+sw*.6;
+  e.a2.rotation.x=.9+.45*B+w*.15;e.a2.rotation.z=-.25*B;e.e2.rotation.x=.9-.4*B;
+  e.rf.position.z=-.3+e.rc*.35;e.mf.visible=e.mt>0;
+  if(!e.zb){if(e.kn>0&&!e.kb){e.kb=new T.Mesh(new T.BoxGeometry(.03,.09,.55),KM);e.kb.position.set(0,0,-.25);e.rf.add(e.kb)}
+    if(e.kb){const on=e.kn>0;e.kb.visible=on;for(const q of e.rf.children)if(q!==e.kb&&q!==e.mf)q.visible=!on}}}   // a knife in the hand while swinging
 function dropGhost(e){if(e.vg){S.remove(e.vg);e.vg=null}if(e.sparts)e.parts=e.sparts}
 function showVeh(e,k){const g=e.g;                                                      // other players' vehicles
   if(!e.vk){dropGhost(e);g.visible=true;return}
@@ -198,18 +220,18 @@ function begin(){
   homeInit();msg((ST.size<10?ST.size+'v'+ST.size+' map. ':'')+'Modifier: '+ST.mods[ST.mod],4)}
 function onStart(m){
   Object.assign(ST,{ph:'match',on:1,dep:0,slot:m.slot,team:m.team,host:m.host,roster:m.roster,mod:m.mod,sc:m.sc,tl0:m.tl,t0:performance.now(),seed:m.seed,veh:m.veh||[],mode:m.mode|0,mut:m.mut|0,size:m.size||10,f:({2:.5,5:.72}[m.size]||1),ent:{},wasDead:0,skipMe:0});
-  ST.my.m=ST.my.d=ST.my.g=-1;ST.my.u=0;mi=Math.min(m.map|0,MP.length-1);panel('off');hud.style.display='none';
+  teamLook(ST.team===1);ST.my.m=ST.my.d=ST.my.g=-1;ST.my.u=0;mi=Math.min(m.map|0,MP.length-1);panel('off');hud.style.display='none';
   TRY(()=>menu('Match ready','Map: '+MP[mi].n+' ('+(m.size||10)+'v'+(m.size||10)+')   Mode: '+modeName(m.mode|0)+mutText(m.mut|0)+'   Modifier: '+ST.mods[m.mod]+(m.tl<590?'   (already in progress)':''),'Deploy',0,1))}
 
 // ---------- network messages ----------
 function on(m){switch(m.t){
-  case 'w':Object.assign(ST,{slot:m.slot,team:m.team,host:m.host,mods:m.mods,dev:!!m.dev,ph:m.ph,size:m.size||10,priv:m.priv?1:0,code:m.code||'',leader:m.leader,n:m.n||ST.n||1});window.__DEV=ST.dev;if(ST.dev)devUnlock();
+  case 'w':Object.assign(ST,{slot:m.slot,team:m.team,host:m.host,mods:m.mods,dev:!!m.dev,ph:m.ph,size:m.size||10,priv:m.priv?1:0,code:m.code||'',leader:m.leader,n:m.n||ST.n||1,sv:m.ver|0});window.__DEV=ST.dev;if(ST.dev)devUnlock();
     g$('mpq').style.display=ST.dev?'':'none';hideDev();g$('mpe').textContent=m.note||'';panel(m.ph==='match'?'off':'lobby');break;
   case 'L':Object.assign(ST,{ph:'lobby',left:m.left,n:m.n,mv:m.mv,dv:m.dv,gv:m.gv||[],uv:m.uv||[],roster:m.roster,host:m.host,size:m.size||10,priv:m.priv?1:0,code:m.code||'',leader:m.leader});draw();break;
   case 'start':onStart(m);break;
   case 'err':g$('mpe').textContent=m.msg;unlock();break;
   case 'T':ST.sc=m.sc;ST.sk=m.sk;ST.mv=m.mv;ST.dv=m.dv;ST.gv=m.gv||[];ST.uv=m.uv||[];ST.n=m.sk[1];if(ST.dep)tl=m.tl;skipBtn();draw();break;
-  case 's':{const e=ST.ent[m.i];if(!e)break;const v=m.v;e.tx=v[0];e.tz=v[1];e.tyw=v[2];e.vk=v[6]|0;e.vhd=v[7]||0;e.vy=v[8]||0;
+  case 's':{const e=ST.ent[m.i];if(!e)break;const v=m.v;e.tx=v[0];e.tz=v[1];e.tyw=v[2];e.vk=v[6]|0;e.vhd=v[7]||0;e.vy=v[8]||0;e.py=v[9];e.cr=v[10]||0;e.pt=v[11]||0;e.sat=performance.now();if(v.length<12&&!ST.shortWarn){ST.shortWarn=1;TRY(()=>msg(STALE,10))}
     if(v[4]){if(!e.dead){e.dead=1;e.g.visible=false}}else if(e.dead)revive(e,v[0],v[1]);else if(!e.seen){e.x=v[0];e.z=v[1]}
     e.seen=1;break}
   case 'a':if(!amHost())for(const[i,x,z,yw,hp,dead]of m.v){const e=ST.ent[i];if(!e||e.hu)continue;
@@ -231,24 +253,25 @@ function on(m){switch(m.t){
     if(m.ok&&p&&p.i===m.i&&window.__FLVS.includes(p.v)&&!pd&&run)p.enter(p.v);
     else if(m.ok&&p)send({t:'vr',i:m.i,x:p.v.x,z:p.v.z,hd:p.v.hd,hp:p.v.hp});else if(!m.ok)msg(m.why==='team'?'That vehicle belongs to the other team':'Someone is already driving that vehicle',2.5);break}
   case 'vn':{if(!FLV.VD[m.k])break;HV[m.i]={k:m.k,x:m.x,z:m.z,hd:m.hd,v:null,team:m.team};spawnV(m.i,m.x,m.z,m.hd);break}   // a dev vehicle appeared
+  case 'at':{const e=ST.ent[m.i];if(e&&e.hu&&!e.dead){if(m.k===1)e.kn=.45;else{e.mt=.06;e.rc=1;e.aimT=1}}break}   // another player fired or swung a knife
   case 'vo':case 'vx':dropV(m.i);break;                                                   // taken by another player / wrecked
   case 'vp':spawnV(m.i,m.x,m.z,m.hd,m.hp);break;                                         // another player parked it here
   case 'vh':{const h=HV[m.i];if(h)spawnV(m.i,h.x,h.z,h.hd);break}                         // respawned at its base
   case 'over':{ST.on=0;ST.ph='over';ST.sc=m.sc;TS[0]=m.sc[ST.team];TS[1]=m.sc[1-ST.team];if(ST.dep&&tl>0)tl=.01;hud.style.display='none';break}
-  case 'lobbyreset':Object.assign(ST,{on:0,dep:0,ph:'lobby',roster:m.roster,host:m.host,skipMe:0});ST.my.m=ST.my.d=ST.my.g=-1;ST.my.u=0;restoreRules();g$('menu').style.display='none';panel('lobby');break}}
+  case 'lobbyreset':Object.assign(ST,{on:0,dep:0,ph:'lobby',roster:m.roster,host:m.host,skipMe:0});ST.my.m=ST.my.d=ST.my.g=-1;ST.my.u=0;restoreRules();teamLook(false);g$('menu').style.display='none';panel('lobby');break}}
 function connect(name,code,o){o=o||{mode:'pub'};
   const old=ST.ws;if(old){old.onclose=old.onmessage=old.onerror=null;try{old.close()}catch(_){}}
   const ws=ST.ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);
   ws.onopen=()=>send({t:'join',name,code,mode:o.mode,size:o.size,room:o.room,maps:MP.map(m=>({br:m.br?1:0})),modes:MODES.map(q=>[q.t,q.ft])});
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}TRY(()=>on(m))};
-  ws.onclose=()=>{ST.on=0;ST.dep=0;hud.style.display='none';g$('menu').style.display='none';restoreRules();panel('join');unlock();g$('mpe').textContent='Disconnected. Press a Join button to reconnect.'};
+  ws.onclose=()=>{ST.on=0;ST.dep=0;hud.style.display='none';g$('menu').style.display='none';restoreRules();teamLook(false);panel('join');unlock();g$('mpe').textContent='Disconnected. Press a Join button to reconnect.'};
   ws.onerror=()=>{g$('mpe').textContent='Could not reach the server.'}}
 
 // ---------- per-frame work: sync, modifiers, lag governor ----------
 function sync(){
   if(!ST.dep)return;
   const dead=pd||P.hp<=0?1:0;
-  const vv=window.__FLVH;send({t:'s',v:[+P.x.toFixed(1),+P.z.toFixed(1),+yaw.toFixed(2),Math.max(0,P.hp|0),dead,wi,vv?FLV.names.indexOf(vv.k)+1:0,vv?+vv.hd.toFixed(2):0,vv?+vv.y.toFixed(1):0]});
+  const vv=window.__FLVH;send({t:'s',v:[+P.x.toFixed(1),+P.z.toFixed(1),+yaw.toFixed(2),Math.max(0,P.hp|0),dead,wi,vv?FLV.names.indexOf(vv.k)+1:0,vv?+vv.hd.toFixed(2):0,vv?+vv.y.toFixed(1):0,+P.y.toFixed(2),+(window.__FLCR||0).toFixed(2),+pitch.toFixed(2)]});
   if(dead&&!ST.wasDead)send({t:'x',by:ST.lastBy});ST.wasDead=dead;
   const l=[];for(const e of E){if(e.slot==null||e.dead||(!e.hu&&amHost()))continue;             // damage I dealt to other people's players and bots
     const d=e.hpS-e.hp;if(d>.5){l.push([e.slot,Math.round(d),amHost()?near(e):ST.slot]);e.hp=e.hpS}}
@@ -266,8 +289,15 @@ let last=performance.now(),acc=0;
 (function loop(){requestAnimationFrame(loop);const n=performance.now(),dt=Math.min(.1,(n-last)/1000);last=n;
   TRY(()=>{gov(dt);devGuard();if(!ST.on)return;
     TS[0]=ST.sc[ST.team];TS[1]=ST.sc[1-ST.team];
+    if(ST.dep){const kt=+kT||0;if(kt>pkT+.05)send({t:'at',k:1});pkT=kt}else pkT=0;          // ... the knife timer jumping up means a swing just started
     if(ST.dep){if(ST.mod===1)dd=Math.max(dd,3);else if(ST.mod===2)spd=Math.max(spd,3);else if(ST.mod===3)shd=Math.max(shd,3);
       if(!run&&amHost())for(const e of E)if(e.slot!=null&&!e.hu)ai(e,dt)}                              // bots keep moving while the host has the menu open
     if((acc+=dt)>=.1){acc=0;sync()}})})();
+// ---------- F3: small readout of what this client receives about the other players (for finding sync problems) ----------
+const dbg=document.createElement('pre');dbg.id='mpdbg';dbg.style.cssText='position:fixed;left:8px;top:8px;z-index:70;margin:0;padding:6px 8px;background:#000b;color:#9f9;font:11px/1.35 monospace;pointer-events:none;display:none;white-space:pre';document.body.appendChild(dbg);
+let dbgOn=0;addEventListener('keydown',e=>{if(e.code==='F3'&&ST.on){e.preventDefault();dbgOn^=1;dbg.style.display=dbgOn?'block':'none'}});
+setInterval(()=>{if(!dbgOn)return;TRY(()=>{const L=['F3 readout   build '+BUILD+'   server v'+(ST.sv||'?')+'   slot '+ST.slot+'  team '+ST.team+'  host '+(amHost()?'me':ST.host),'me: height '+P.y.toFixed(2)+'  crouch '+(window.__FLCR||0).toFixed(2)+'  knife timer '+(+kT||0).toFixed(2)];
+  for(const e of E)if(e.hu)L.push(nm(e.slot)+(e.dead?' (dead/hidden)':'')+': height '+(e.py==null?'NOT RECEIVED':(+e.py).toFixed(2))+'  crouch '+(+e.cr||0).toFixed(2)+'  knife '+(+e.kn||0).toFixed(2)+'  last update '+(e.sat?((performance.now()-e.sat)/1000).toFixed(1)+'s ago':'never'));
+  dbg.textContent=L.join('\n')})},250);
 panel('join');
 })();
