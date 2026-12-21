@@ -78,7 +78,7 @@ addEventListener('keydown',e=>{if(ST.on&&ST.dep&&e.code==='KeyK'&&!e.repeat&&!/I
 function skipBtn(){const b=g$('mpk');b.textContent='Skip time ('+ST.sk[0]+'/'+ST.sk[1]+')  K';b.style.background=ST.skipMe?'#d8b04a':'#000a';b.style.color=ST.skipMe?'#12150f':''}
 
 // ---------- dev gate (the server also enforces it) ----------
-const BUILD='1220a',SRV_MIN=2,STALE='This server looks out of date: other players will not see your crouch, height or knife swings. Upload the newest server.js to GitHub and redeploy on Render.';
+const BUILD='1220b',SRV_MIN=2,STALE='This server looks out of date: other players will not see your crouch, height or knife swings. Upload the newest server.js to GitHub and redeploy on Render.';
 const isDev=n=>/^Dev /.test(n||'');
 function hideDev(){document.querySelectorAll('#lo button').forEach(b=>{b.style.display=!ST.dev&&/(^|\s)Dev /.test(b.textContent)?'none':''})}
 TRY(()=>new MutationObserver(hideDev).observe(g$('lo'),{childList:true,subtree:true}));
@@ -150,14 +150,14 @@ const ai0=ai;ai=function(e,dt){
       if(e.rt>3.5)revive(e,...spt(e.tm));                                                                  // here and brought back after 3.5 s
       else if(e.dead<1.3)ai0.call(this,e,dt);                                                              // death animation
       else e.g.visible=false}
-    return}           // the host simulates the AI
+    if(!e.dead)TRY(()=>showHeld(e));return}   // the host simulates the AI
   const g=e.g;if(e.dead){g.visible=false;dropGhost(e);return}                                                       // everyone else shows puppets
   const k=Math.min(1,dt*12),dx=e.tx-e.x,dz=e.tz-e.z;
   e.x+=dx*k;e.z+=dz*k;e.yw+=Math.atan2(Math.sin(e.tyw-e.yw),Math.cos(e.tyw-e.yw))*k;
   const gy=e.hu&&e.py!=null?(e.pyc=e.pyc==null?e.py:e.pyc+(e.py-e.pyc)*Math.min(1,dt*14)):hY(e.x,e.z);          // real players stand on whatever they are standing on
   g.position.set(e.x,gy,e.z);g.rotation.y=e.yw;
   e.mvv=(e.mvv||0)+(Math.min(1,Math.hypot(dx,dz)*3)-(e.mvv||0))*k;e.wk+=dt*e.mvv*8;
-  const w=Math.sin(e.wk)*e.mvv;if(e.l1){if(e.hu)pose(e,dt,w);else{e.l1.rotation.x=w*.9;e.l2.rotation.x=-w*.9}}showVeh(e,k)};
+  const w=Math.sin(e.wk)*e.mvv;if(e.l1)pose(e,dt,w);showVeh(e,k);TRY(()=>showHeld(e))};          // bots on other people's screens hold their gun with both hands too
 const kl0=kl;kl=function(e,pl,by){
   if(!ST.on||e.slot==null)return kl0.apply(this,arguments);
   if(e.dead)return;
@@ -197,8 +197,35 @@ function pose(e,dt,w){                                                          
   e.a1.rotation.x=.8+.55*B-w*.15-sw*2.2;e.a1.rotation.z=.5*B;e.e1.rotation.x=.9-.5*B+sw*.6;
   e.a2.rotation.x=.9+.45*B+w*.15;e.a2.rotation.z=-.25*B;e.e2.rotation.x=.9-.4*B;
   e.rf.position.z=-.3+e.rc*.35;e.mf.visible=e.mt>0;
-  if(!e.zb){if(e.kn>0&&!e.kb){e.kb=new T.Mesh(new T.BoxGeometry(.03,.09,.55),KM);e.kb.position.set(0,0,-.25);e.rf.add(e.kb)}
-    if(e.kb){const on=e.kn>0;e.kb.visible=on;for(const q of e.rf.children)if(q!==e.kb&&q!==e.mf)q.visible=!on}}}   // a knife in the hand while swinging
+}                                                                                       // the weapon in the hand (gun, or the melee weapon while swinging) is drawn by showHeld()
+// ---------- what a soldier carries: the real model of the gun (or of the melee weapon while swinging), for real players and for bots ----------
+const HAND_COLORS=[0x3d5a80,0x8a3b32,0x1a1a1c],handFreeOf=new WeakMap();      // sleeve (both teams) and glove colors: only used to cut the hands off if the game's own hand tags are missing
+function handFree(src){                                                        // the first-person model of a weapon without the player's hands and sleeves
+  let t=handFreeOf.get(src);if(t&&t.userData.n===src.children.length)return t;
+  t=new T.Group();t.userData.n=src.children.length;const tagged=src.children.some(o=>o.userData&&o.userData.arm);
+  for(const o of src.children){
+    if(tagged?(o.userData&&o.userData.arm):(o.isMesh&&o.material&&o.material.color&&HAND_COLORS.includes(o.material.color.getHex())))continue;
+    t.add(o.clone(true))}                                                      // clones share the geometry and materials, so camo and colors stay in step
+  handFreeOf.set(src,t);return t}
+function swapHeld(e,key,list,idx){                                             // hang the model of list[idx] on the soldier's weapon hand (key 'gm' = gun, 'mm' = melee weapon)
+  if(e[key]){e.rf.remove(e[key]);e[key]=null}
+  const w=list&&list[idx];if(!w||!w.g||!w.g.children)return null;
+  const t=handFree(w.g);if(!t.children.length)return null;                      // nothing left after removing the hands: keep the stock gun or blade
+  const m=t.clone(true);m.userData.src=w.n;e.rf.add(m);e[key]=m;return w}
+function showHeld(e){                                                          // every frame, for every soldier
+  const rf=e.rf;if(!rf||!e.mf||rf.visible===false)return;
+  if(!e.gen)e.gen=rf.children.filter(o=>o!==e.mf);                             // the stock box rifle (and Melee Mayhem's plain blade): hidden once the real model is on, but kept because the game's hit tests use them
+  rf.scale.z=1;                                                                // the game stretches the stock rifle to the gun's length; the real models already have their own size
+  const mayhem=typeof MD!=='undefined'&&MD.cur==3,melee=mayhem||e.kn>0;       // Melee Mayhem: blades all the time; otherwise a melee weapon only while swinging
+  const gi=e.hu&&e.hw!=null?e.hw:e.wp,mi=e.hu?(e.ms|0):0;
+  if(gi!=null&&e.gi!==gi){e.gi=gi;const w=swapHeld(e,'gm',typeof W!=='undefined'?W:null,gi);if(w)e.mf.position.z=-(Math.abs(w.fz||.53)+.04)}   // the flash sits at the real muzzle
+  if(melee&&e.mi!==mi){e.mi=mi;swapHeld(e,'mm',typeof MEL!=='undefined'?MEL:null,mi)}
+  if(melee&&!e.mm&&!e.kb&&!e.gen.some(o=>o.material===KM)){e.kb=new T.Mesh(new T.BoxGeometry(.03,.09,.55),KM);e.kb.position.set(0,0,-.25);rf.add(e.kb)}   // plain blade if a melee model is missing
+  for(const o of e.gen)o.visible=o.material===KM?(melee&&!e.mm):(!melee&&!e.gm);
+  if(e.kb)e.kb.visible=melee&&!e.mm;
+  if(e.gm)e.gm.visible=!melee;
+  if(e.mm){e.mm.visible=melee;e.mm.rotation.x=e.kn>0?1-1.9*(1-e.kn/.45):0}    // the blade chops down during a swing
+  if(melee)e.mf.visible=false}
 function dropGhost(e){if(e.vg){S.remove(e.vg);e.vg=null}if(e.sparts)e.parts=e.sparts}
 function showVeh(e,k){const g=e.g;                                                      // other players' vehicles
   if(!e.vk){dropGhost(e);g.visible=true;return}
@@ -231,10 +258,10 @@ function on(m){switch(m.t){
   case 'start':onStart(m);break;
   case 'err':g$('mpe').textContent=m.msg;unlock();break;
   case 'T':ST.sc=m.sc;ST.sk=m.sk;ST.mv=m.mv;ST.dv=m.dv;ST.gv=m.gv||[];ST.uv=m.uv||[];ST.n=m.sk[1];if(ST.dep)tl=m.tl;skipBtn();draw();break;
-  case 's':{const e=ST.ent[m.i];if(!e)break;const v=m.v;e.tx=v[0];e.tz=v[1];e.tyw=v[2];e.vk=v[6]|0;e.vhd=v[7]||0;e.vy=v[8]||0;e.py=v[9];e.cr=v[10]||0;e.pt=v[11]||0;e.sat=performance.now();if(v.length<12&&!ST.shortWarn){ST.shortWarn=1;TRY(()=>msg(STALE,10))}
+  case 's':{const e=ST.ent[m.i];if(!e)break;const v=m.v;e.tx=v[0];e.tz=v[1];e.tyw=v[2];e.vk=v[6]|0;e.vhd=v[7]||0;e.vy=v[8]||0;e.py=v[9];e.cr=v[10]||0;e.pt=v[11]||0;{const hv=v[5]|0;e.hw=hv&255;e.ms=(hv>>8)&15}e.sat=performance.now();if(v.length<12&&!ST.shortWarn){ST.shortWarn=1;TRY(()=>msg(STALE,10))}
     if(v[4]){if(!e.dead){e.dead=1;e.g.visible=false}}else if(e.dead)revive(e,v[0],v[1]);else if(!e.seen){e.x=v[0];e.z=v[1]}
     e.seen=1;break}
-  case 'a':if(!amHost())for(const[i,x,z,yw,hp,dead]of m.v){const e=ST.ent[i];if(!e||e.hu)continue;
+  case 'a':if(!amHost())for(const[i,x,z,yw,hp,dead,wp]of m.v){const e=ST.ent[i];if(!e||e.hu)continue;if(wp!=null&&typeof W!=='undefined'&&W[wp])e.wp=wp;
     e.tx=x;e.tz=z;e.tyw=yw;if(dead){if(!e.dead){e.dead=1;e.g.visible=false}}else if(e.dead)revive(e,x,z);else if(!e.seen){e.x=x;e.z=z}e.seen=1}break;
   case 'd':{ // damage sent to me, or to a bot that I host
     if(m.to===ST.slot){if(ST.dep&&!pd){ST.lastBy=m.by;const a=ST.ent[m.by];if(a){HX=a.x;HZ=a.z}hurt(m.d)}}
@@ -271,12 +298,12 @@ function connect(name,code,o){o=o||{mode:'pub'};
 function sync(){
   if(!ST.dep)return;
   const dead=pd||P.hp<=0?1:0;
-  const vv=window.__FLVH;send({t:'s',v:[+P.x.toFixed(1),+P.z.toFixed(1),+yaw.toFixed(2),Math.max(0,P.hp|0),dead,wi,vv?FLV.names.indexOf(vv.k)+1:0,vv?+vv.hd.toFixed(2):0,vv?+vv.y.toFixed(1):0,+P.y.toFixed(2),+(window.__FLCR||0).toFixed(2),+pitch.toFixed(2)]});
+  const vv=window.__FLVH;send({t:'s',v:[+P.x.toFixed(1),+P.z.toFixed(1),+yaw.toFixed(2),Math.max(0,P.hp|0),dead,(wi&255)+((typeof SEL==='number'?SEL&15:0)<<8),vv?FLV.names.indexOf(vv.k)+1:0,vv?+vv.hd.toFixed(2):0,vv?+vv.y.toFixed(1):0,+P.y.toFixed(2),+(window.__FLCR||0).toFixed(2),+pitch.toFixed(2)]});
   if(dead&&!ST.wasDead)send({t:'x',by:ST.lastBy});ST.wasDead=dead;
   const l=[];for(const e of E){if(e.slot==null||e.dead||(!e.hu&&amHost()))continue;             // damage I dealt to other people's players and bots
     const d=e.hpS-e.hp;if(d>.5){l.push([e.slot,Math.round(d),amHost()?near(e):ST.slot]);e.hp=e.hpS}}
   if(l.length)dmgOut(l);
-  if(amHost()){const a=[];for(const e of E)if(e.slot!=null&&!e.hu)a.push([e.slot,+e.x.toFixed(1),+e.z.toFixed(1),+e.yw.toFixed(2),Math.max(0,e.hp|0),e.dead?1:0]);send({t:'a',v:a})}}
+  if(amHost()){const a=[];for(const e of E)if(e.slot!=null&&!e.hu)a.push([e.slot,+e.x.toFixed(1),+e.z.toFixed(1),+e.yw.toFixed(2),Math.max(0,e.hp|0),e.dead?1:0,e.wp|0]);send({t:'a',v:a})}}
 let fa=16,lv=0,gt=0,fr=0,base=null;
 function gov(dt){
   fa+=(dt*1000-fa)*.05;if(base==null)base=QS;
@@ -297,7 +324,7 @@ let last=performance.now(),acc=0;
 const dbg=document.createElement('pre');dbg.id='mpdbg';dbg.style.cssText='position:fixed;left:8px;top:8px;z-index:70;margin:0;padding:6px 8px;background:#000b;color:#9f9;font:11px/1.35 monospace;pointer-events:none;display:none;white-space:pre';document.body.appendChild(dbg);
 let dbgOn=0;addEventListener('keydown',e=>{if(e.code==='F3'&&ST.on){e.preventDefault();dbgOn^=1;dbg.style.display=dbgOn?'block':'none'}});
 setInterval(()=>{if(!dbgOn)return;TRY(()=>{const L=['F3 readout   build '+BUILD+'   server v'+(ST.sv||'?')+'   slot '+ST.slot+'  team '+ST.team+'  host '+(amHost()?'me':ST.host),'me: height '+P.y.toFixed(2)+'  crouch '+(window.__FLCR||0).toFixed(2)+'  knife timer '+(+kT||0).toFixed(2)];
-  for(const e of E)if(e.hu)L.push(nm(e.slot)+(e.dead?' (dead/hidden)':'')+': height '+(e.py==null?'NOT RECEIVED':(+e.py).toFixed(2))+'  crouch '+(+e.cr||0).toFixed(2)+'  knife '+(+e.kn||0).toFixed(2)+'  last update '+(e.sat?((performance.now()-e.sat)/1000).toFixed(1)+'s ago':'never'));
+  for(const e of E)if(e.hu)L.push(nm(e.slot)+(e.dead?' (dead/hidden)':'')+': height '+(e.py==null?'NOT RECEIVED':(+e.py).toFixed(2))+'  crouch '+(+e.cr||0).toFixed(2)+'  knife '+(+e.kn||0).toFixed(2)+'  holds '+(((typeof W!=='undefined'&&W[e.hw])||{}).n||'?')+'  last update '+(e.sat?((performance.now()-e.sat)/1000).toFixed(1)+'s ago':'never'));
   dbg.textContent=L.join('\n')})},250);
 panel('join');
 })();
